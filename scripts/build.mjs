@@ -6,7 +6,7 @@ const result = await build({
   bundle: true,
   format: 'cjs',
   jsx: 'automatic',
-  external: ['react', 'react/jsx-runtime', 'react-dom'],
+  external: ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'],
   write: false,
   define: { PLUGIN_STYLES: JSON.stringify(css) },
   target: 'es2022',

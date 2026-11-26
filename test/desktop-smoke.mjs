@@ -211,6 +211,11 @@ async function main() {
     await page.goto(await boot());
     await page.getByRole('button', { name: '继续', exact: true }).click();
     const composer = page.locator('[data-composer-input]').last();
+    if ((await composer.getAttribute('data-phase')) === 'inert') {
+      await page.getByRole('button', { name: '选择工作区', exact: true }).click();
+      await page.getByText('默认工作区', { exact: true }).last().click();
+    }
+    await page.locator('[data-composer-input][contenteditable="true"]').last().waitFor();
     let sid;
     const inspect = async () => {
       sid ??= await page
@@ -223,19 +228,55 @@ async function main() {
     };
     const filesOnly = process.argv.includes('--files');
     if (!filesOnly) {
+      const options = page.getByRole('button', { name: '消息编辑选项' });
+      const multiline = page.getByRole('checkbox', { name: /Enter 换行/ });
       await composer.fill('海鸥-WB');
-      await composer.press('Enter');
+      const imeEnter = { key: 'Enter', code: 'Enter', isComposing: true, keyCode: 229 };
+      await composer.dispatchEvent('keydown', imeEnter);
+      await composer.press('Shift+Enter');
       await composer.press('B');
       assert.match(await composer.innerText(), /海鸥-WB\s*\n\s*[bB]/);
+      await options.click();
+      assert.equal(await multiline.isChecked(), false);
+      await multiline.check();
+      await page.getByRole('button', { name: '完成', exact: true }).click();
+      await composer.fill('海鸥-WB');
+      await composer.press('Enter');
+      await composer.press('C');
+      assert.match(await composer.innerText(), /海鸥-WB\s*\n\s*[cC]/);
+      await options.click();
+      await multiline.uncheck();
+      await page.getByRole('button', { name: '完成', exact: true }).click();
       await page.getByRole('button', { name: '展开输入框' }).click();
       assert.equal(await page.locator('.mw-large:popover-open').count(), 1);
       await page.getByRole('button', { name: '收起输入框' }).click();
-      await composer.press('Meta+Enter');
+      assert.equal(requests.length, 0, 'IME confirmation and newlines leave the message unsent');
+      await composer.press('Enter');
       await page.waitForFunction(() => document.querySelector('[data-chat-flow-kind=user]'));
       const row = page.locator('[data-chat-flow-kind=user]').last();
       await row.hover();
       const pencil = row.getByRole('button', { name: /编辑/ });
       await pencil.waitFor();
+      const copy = row.getByRole('button', { name: '复制', exact: true });
+      const [copyBox, editBox] = await Promise.all([copy.boundingBox(), pencil.boundingBox()]);
+      assert.ok(copyBox && editBox, 'both message actions are visible');
+      assert.ok(editBox.x >= copyBox.x + copyBox.width - 1, 'edit is to the right of copy');
+      assert.ok(Math.abs(editBox.y - copyBox.y) <= 1, 'message actions share a row');
+      assert.equal(editBox.width, copyBox.width);
+      assert.equal(editBox.height, copyBox.height);
+      for (const action of [copy, pencil]) {
+        await action.hover();
+        await page.getByRole('tooltip')
+          .filter({ hasText: action === copy ? '复制' : /编辑/ }).waitFor();
+        // The stream can move the row. Measure both painted glyphs in the same frame.
+        const [copyCenter, editCenter] = await row.locator('[data-clock="start"] button svg')
+          .evaluateAll((icons) => icons.map((icon) => {
+            const { top, height } = icon.querySelector('use, path').getBoundingClientRect();
+            return top + height / 2;
+          }));
+        assert.ok(Math.abs(copyCenter - editCenter) < 0.25,
+          `hovered glyph centers should align: copy=${copyCenter}, edit=${editCenter}`);
+      }
       console.log(
         'first row',
         await row.getAttribute('data-chat-node-key'),
@@ -244,8 +285,12 @@ async function main() {
       await pencil.click();
       const edit = page.getByRole('textbox', { name: '编辑消息内容' });
       assert.match(await edit.inputValue(), /海鸥/);
+      await page.waitForFunction(() => !document.querySelector('.mw-edit .mw-primary')?.disabled);
+      await edit.dispatchEvent('keydown', imeEnter);
+      await edit.press('Shift+Enter');
+      assert.match(await edit.inputValue(), /\n$/);
       await edit.fill('松树-WB');
-      await page.getByRole('button', { name: '发送', exact: true }).click();
+      await edit.press('Enter');
       await page.waitForFunction(
         () => !document.querySelector('textarea[aria-label="编辑消息内容"]'),
       );
@@ -351,6 +396,32 @@ async function main() {
         imageBlock('看这张图'),
         'same model-facing attachment after edit',
       );
+      const pressHistory = async (key, expected) => {
+        await composer.press(key);
+        assert.equal((await composer.innerText()).trimEnd(), expected, key + ' in composer history');
+      };
+      await pressHistory('ArrowDown', '');
+      await pressHistory('ArrowUp', '这张图已改好');
+      await pressHistory('ArrowUp', '松树-WB');
+      await pressHistory('ArrowUp', '松树-WB');
+      await pressHistory('ArrowDown', '这张图已改好');
+      await pressHistory('ArrowDown', '');
+      await composer.fill('未发出的草稿');
+      await composer.press('Meta+ArrowLeft');
+      assert.equal(await composer.evaluate(() => getSelection().anchorOffset), 0);
+      await pressHistory('ArrowUp', '这张图已改好');
+      await pressHistory('ArrowUp', '松树-WB');
+      await pressHistory('ArrowDown', '这张图已改好');
+      await pressHistory('ArrowDown', '未发出的草稿');
+      await composer.press('Meta+a');
+      await composer.press('Backspace');
+      assert.equal((await composer.innerText()).trim(), '');
+      await pressHistory('ArrowUp', '这张图已改好');
+      await composer.press('ArrowRight');
+      await page.keyboard.insertText('！');
+      await pressHistory('ArrowDown', '这张图已改好！');
+      await composer.press('Meta+a');
+      await composer.press('Backspace');
       const earlier = page
         .locator('[data-chat-flow-kind=user]:visible')
         .filter({ hasText: '松树-WB' })

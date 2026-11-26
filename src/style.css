@@ -18,7 +18,6 @@
   cursor: pointer;
 }
 .mw-tool,
-.mw-pencil,
 .mw-expand {
   background: transparent;
   border: 0;
@@ -29,40 +28,13 @@
   line-height: 1;
   font-size: 16px !important;
 }
-.mw-tool:hover,
-.mw-pencil:hover {
+.mw-tool:hover {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
 .mw-mount {
   display: flex;
   justify-content: flex-end;
-  min-height: 0;
-}
-.mw-mount:has(> .mw-pencil) {
-  height: 0;
-  position: relative;
-}
-.mw-pencil {
-  position: relative;
-  align-self: flex-start;
-  z-index: 1;
-  opacity: 0;
-  transform: translateY(-2px);
-  background: var(--dsw-specific-input-major, Canvas);
-  color: CanvasText;
-}
-.mw-mount:has(> .mw-edit) {
   width: 100%;
-}
-[data-chat-flow-kind='user']:hover .mw-pencil,
-[data-chat-flow-kind='user']:focus-within .mw-pencil,
-.mw-pencil:focus-visible {
-  opacity: 1;
-}
-@media (hover: none) {
-  .mw-pencil {
-    opacity: 1;
-  }
 }
 .mw-edit,
 .mw-dialog {

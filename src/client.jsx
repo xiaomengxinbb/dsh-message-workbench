@@ -1,16 +1,48 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
+import { IconEditOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives';
 import { Annotation, Dialog } from './annotate.jsx';
 import { FileReview } from './file-review.jsx';
 
 const empty = { messages: [], hidden: [], markers: [], revision: -1 };
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const modeKey = 'dsh-message-workbench.multiline';
+const readMultiline = () => localStorage.getItem(modeKey) === 'on';
+function subscribeMultiline(listener) {
+  window.addEventListener(modeKey, listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    window.removeEventListener(modeKey, listener);
+    window.removeEventListener('storage', listener);
+  };
+}
+function setMultiline(enabled) {
+  localStorage.setItem(modeKey, enabled ? 'on' : 'off');
+  window.dispatchEvent(new Event(modeKey));
+}
 const ime = (e) => e.isComposing || e.nativeEvent?.isComposing || e.keyCode === 229;
 const consume = (e) => {
   e.preventDefault();
   e.stopPropagation();
 };
+
+function caretAtStart(editor, selection) {
+  let node = selection.anchorNode;
+  if (selection.anchorOffset !== 0 || !editor.contains(node)) return false;
+  while (node !== editor) {
+    if (node.previousSibling) return false;
+    node = node.parentNode;
+  }
+  return true;
+}
+
 const prefix = '13:input-message';
 async function api(id, data, signal) {
   const response = await fetch('api/message-workbench.edit?session=' + encodeURIComponent(id), {
@@ -27,27 +59,12 @@ async function api(id, data, signal) {
   if (!response.ok) throw new Error(content.error);
   return content;
 }
-function Pencil() {
-  return (
-    <svg
-      aria-hidden="true"
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="m14.5 5.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z" />
-    </svg>
-  );
-}
-
 function Inline({ edit, change, close, send, mode, waiting }) {
   const [expanded, setExpanded] = useState(false);
   const text = useRef(null);
+  const compositionEnded = useRef(-Infinity);
+  const canSend =
+    !waiting && !edit.sending && (edit.text.trim() !== '' || edit.item.attachments.length > 0);
   useLayoutEffect(() => {
     const el = text.current;
     if (el) {
@@ -66,8 +83,11 @@ function Inline({ edit, change, close, send, mode, waiting }) {
         onChange={(e) =>
           change({ text: e.target.value, requestId: crypto.randomUUID(), error: '' })
         }
+        onCompositionEnd={() => {
+          compositionEnded.current = performance.now();
+        }}
         onKeyDown={(e) => {
-          if (ime(e)) return;
+          if (ime(e) || performance.now() - compositionEnded.current < 30) return;
           if (e.key === 'Escape') {
             consume(e);
             if (!edit.sending) {
@@ -81,7 +101,7 @@ function Inline({ edit, change, close, send, mode, waiting }) {
             (e.metaKey || e.ctrlKey || !mode)
           ) {
             consume(e);
-            if (!waiting) send();
+            if (!e.repeat && canSend) send();
           }
         }}
       />
@@ -101,11 +121,7 @@ function Inline({ edit, change, close, send, mode, waiting }) {
         <button onClick={close} disabled={edit.sending}>
           取消
         </button>
-        <button
-          className="mw-primary"
-          onClick={() => send()}
-          disabled={waiting || edit.sending || (!edit.text.trim() && !edit.item.attachments.length)}
-        >
+        <button className="mw-primary" onClick={() => send()} disabled={!canSend}>
           {waiting ? '停止中…' : edit.sending ? '发送中…' : '发送'}
         </button>
       </footer>
@@ -141,7 +157,7 @@ function SessionTools({ id, service, useSession, useInput, inputActions }) {
     [menu, setMenu] = useState(false),
     [image, setImage] = useState(null),
     [notice, setNotice] = useState('');
-  const [mode, setMode] = useState(() => localStorage.getItem(modeKey) !== 'off');
+  const mode = useSyncExternalStore(subscribeMultiline, readMultiline);
   current.current = { input, state, running, edit, mode, large };
   const root = () => anchor.current?.closest('[data-conversation-content]');
   const card = () => anchor.current?.closest('[data-composer-card]');
@@ -175,61 +191,66 @@ function SessionTools({ id, service, useSession, useInput, inputActions }) {
       live = false;
     };
   }, [refresh, running, child]);
-  // The host virtualizes chat rows. Only create mounts for actual user rows.
+  // DSH virtualizes rows and can replace a message's action bar independently.
   useLayoutEffect(() => {
     const host = root();
     if (!host || child) return;
-    const seats = new Map();
+    const rowSelector = '[data-chat-flow-kind="user"][data-chat-node-key]';
+    const barSelector = '[data-clock="start"]';
+    const layoutSelector = rowSelector + ', ' + barSelector;
+    let mounted = [];
     let frame = 0;
     function scan() {
       frame = 0;
-      let changed = false;
-      for (const [row, mount] of seats)
-        if (!host.contains(row)) {
-          seats.delete(row);
-          mount.remove();
-          changed = true;
-        }
-      for (const row of host.querySelectorAll('[data-chat-flow-kind="user"][data-chat-node-key]')) {
-        if (seats.has(row)) continue;
+      const next = [];
+      for (const row of host.querySelectorAll(rowSelector)) {
         const key = row.dataset.chatNodeKey;
         if (!key.startsWith(prefix)) continue;
-        const mount = document.createElement('div');
-        mount.className = 'mw-mount';
-        row.append(mount);
-        seats.set(row, mount);
-        changed = true;
+        const bar = row.querySelector(barSelector);
+        const copy = bar?.querySelector('button:not([data-mw-edit-action])');
+        if (copy)
+          next.push({ id: key.slice(prefix.length), row, bar, actionClass: copy.className });
       }
-      if (changed) {
-        const mounted = [...seats].map(([row, seat]) => ({
-          row,
-          seat,
-          id: row.dataset.chatNodeKey.slice(prefix.length),
-        }));
-        setMounts(mounted);
-        if (mounted.some((m) => !current.current.state.messages.some((item) => item.id === m.id)))
-          refresh().catch(() => {});
-      }
+      if (
+        next.length === mounted.length &&
+        next.every(
+          (m, i) =>
+            m.bar === mounted[i].bar &&
+            m.id === mounted[i].id &&
+            m.actionClass === mounted[i].actionClass &&
+            m.row === mounted[i].row,
+        )
+      )
+        return;
+      mounted = next;
+      setMounts(next);
+      if (next.some((m) => !current.current.state.messages.some((item) => item.id === m.id)))
+        refresh().catch(() => {});
     }
     scan();
     const observer = new MutationObserver((records) => {
       if (
         !frame &&
-        records.some((r) =>
-          [...r.addedNodes, ...r.removedNodes].some(
-            (n) =>
-              n.nodeType === 1 &&
-              (n.matches?.('[data-chat-node-key]') || n.querySelector?.('[data-chat-node-key]')),
-          ),
+        records.some(
+          (r) =>
+            r.type === 'attributes' ||
+            r.target.matches?.(barSelector) ||
+            [...r.addedNodes, ...r.removedNodes].some(
+              (n) =>
+                n.nodeType === 1 && (n.matches(layoutSelector) || n.querySelector(layoutSelector)),
+            ),
         )
       )
         frame = requestAnimationFrame(scan);
     });
-    observer.observe(host, { childList: true, subtree: true });
+    observer.observe(host, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['data-chat-node-key', 'data-chat-flow-kind', 'data-clock'],
+    });
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
-      for (const seat of seats.values()) seat.remove();
     };
   }, [id, child, refresh]);
   useEffect(() => {
@@ -262,13 +283,21 @@ function SessionTools({ id, service, useSession, useInput, inputActions }) {
     const el = card();
     if (!el) return;
     let composedAt = -Infinity;
+    let recall = null;
+    const leaveHistory = () => {
+      recall = null;
+    };
     const ended = () => {
       composedAt = performance.now();
     };
     const onKey = (e) => {
       const { input, state, mode } = current.current;
+      const editor = e.target.closest?.('[data-composer-input]');
+      const arrow = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+      const modified = e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
+      if (!arrow || modified) leaveHistory();
       if (
-        !e.target.closest?.('[data-composer-input]') ||
+        !editor ||
         ime(e) ||
         performance.now() - composedAt < 30 ||
         input.phase !== 'plain' ||
@@ -276,19 +305,33 @@ function SessionTools({ id, service, useSession, useInput, inputActions }) {
         e.target.closest('[data-composer-composing]')
       )
         return;
-      if (
-        e.key === 'ArrowUp' &&
-        !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) &&
-        !input.draft &&
-        !input.attachmentIds.length &&
-        !input.occurrences?.length
-      ) {
-        const last = state.messages.at(-1);
-        if (last?.text) {
-          consume(e);
-          inputActions.setDraft(last.text);
-          inputActions.persistDraft();
+      if (arrow && !modified) {
+        const selection = editor.ownerDocument.getSelection();
+        if (
+          !selection?.isCollapsed ||
+          input.attachmentIds.length ||
+          input.occurrences?.length ||
+          editor.querySelector('[data-composer-quote]')
+        ) {
+          leaveHistory();
+          return;
         }
+        const messages = state.messages.filter((m) => m.text.trim());
+        if (!messages.length) return;
+        let index = recall ? messages.findIndex((m) => m.id === recall.id) : -1;
+        if (index < 0 || messages[index].text !== input.draft) {
+          leaveHistory();
+          if (e.key === 'ArrowDown' || (input.draft && !caretAtStart(editor, selection))) return;
+          index = messages.length;
+        }
+        consume(e);
+        if (index === 0 && e.key === 'ArrowUp') return;
+        const next = messages[index + (e.key === 'ArrowUp' ? -1 : 1)];
+        const draft = recall?.draft ?? input.draft;
+        recall = next ? { id: next.id, draft } : null;
+        inputActions.setDraft(next?.text ?? draft);
+        inputActions.persistDraft();
+        return;
       }
       if (e.key !== 'Enter' || e.altKey || e.shiftKey || !mode) return;
       if (e.metaKey || e.ctrlKey) {
@@ -307,9 +350,15 @@ function SessionTools({ id, service, useSession, useInput, inputActions }) {
       }
     };
     el.addEventListener('keydown', onKey, true);
+    el.addEventListener('beforeinput', leaveHistory, true);
+    el.addEventListener('pointerdown', leaveHistory, true);
+    el.addEventListener('compositionstart', leaveHistory, true);
     el.addEventListener('compositionend', ended, true);
     return () => {
       el.removeEventListener('keydown', onKey, true);
+      el.removeEventListener('beforeinput', leaveHistory, true);
+      el.removeEventListener('pointerdown', leaveHistory, true);
+      el.removeEventListener('compositionstart', leaveHistory, true);
       el.removeEventListener('compositionend', ended, true);
     };
   }, [inputActions]);
@@ -482,21 +531,22 @@ function SessionTools({ id, service, useSession, useInput, inputActions }) {
       {mounts.map((m) => {
         const item = byId.get(m.id);
         if (!item?.editable) return null;
+        if (edit?.item.id === m.id)
+          return createPortal(<div className="mw-mount">{editor}</div>, m.row, m.id);
+        const label = running ? '停止并编辑' : '编辑并重发';
         return createPortal(
-          edit?.item.id === m.id ? (
-            editor
-          ) : (
+          <Tooltip label={label} side="bottom">
             <button
               type="button"
-              className="mw-pencil"
-              title={running ? '停止并编辑' : '编辑并重发'}
-              aria-label={running ? '停止并编辑' : '编辑并重发'}
+              className={m.actionClass}
+              data-mw-edit-action=""
+              aria-label={label}
               onClick={() => open(item)}
             >
-              <Pencil />
+              <IconEditOutlineRegular />
             </button>
-          ),
-          m.seat,
+          </Tooltip>,
+          m.bar,
           m.id,
         );
       })}
@@ -540,14 +590,14 @@ function SessionTools({ id, service, useSession, useInput, inputActions }) {
             <input
               type="checkbox"
               checked={mode}
-              onChange={(e) => {
-                setMode(e.target.checked);
-                localStorage.setItem(modeKey, e.target.checked ? 'on' : 'off');
-              }}
+              onChange={(e) => setMultiline(e.target.checked)}
             />{' '}
             Enter 换行，⌘ / Ctrl + Enter 发送
           </label>
-          <p>输入框为空时，按 ↑ 找回上一条消息的文字。</p>
+          <p>
+            在空输入框或草稿开头按 ↑，逐条翻看本会话发过的消息。按 ↓
+            往回翻，到最新一条后再按一次回到草稿。
+          </p>
           {images.map((a) => (
             <button
               key={a.id}

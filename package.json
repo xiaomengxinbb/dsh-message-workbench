@@ -1,6 +1,6 @@
 {
   "name": "dsh-message-workbench",
-  "version": "0.2.0",
+  "version": "0.2.4",
   "description": "在同一聊天中编辑重发并按需回退文件，支持长消息、输入召回和截图批注",
   "repository": {
     "type": "git",
