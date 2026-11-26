@@ -1,0 +1,305 @@
+.mw-tools,
+.mw-edit footer,
+.mw-dialog footer,
+.mw-dialog header,
+.mw-notes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mw-tools {
+  display: inline-flex;
+}
+.mw-tools button,
+.mw-mount button,
+.mw-dialog button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.mw-tool,
+.mw-pencil,
+.mw-expand {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+.mw-tool {
+  line-height: 1;
+  font-size: 16px !important;
+}
+.mw-tool:hover,
+.mw-pencil:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.mw-mount {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 0;
+}
+.mw-mount:has(> .mw-pencil) {
+  height: 0;
+  position: relative;
+}
+.mw-pencil {
+  position: relative;
+  align-self: flex-start;
+  z-index: 1;
+  opacity: 0;
+  transform: translateY(-2px);
+  background: var(--dsw-specific-input-major, Canvas);
+  color: CanvasText;
+}
+.mw-mount:has(> .mw-edit) {
+  width: 100%;
+}
+[data-chat-flow-kind='user']:hover .mw-pencil,
+[data-chat-flow-kind='user']:focus-within .mw-pencil,
+.mw-pencil:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .mw-pencil {
+    opacity: 1;
+  }
+}
+.mw-edit,
+.mw-dialog {
+  font: inherit;
+  color: var(--dsw-alias-label-primary, CanvasText);
+  background: var(--dsw-specific-input-major, Canvas);
+  color-scheme: inherit;
+}
+.mw-edit {
+  width: min(100%, 760px);
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, currentColor 5%, var(--dsw-specific-input-major, Canvas));
+  border-radius: 16px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+.mw-edit textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 68px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+  line-height: 1.55;
+}
+.mw-edit footer,
+.mw-dialog footer {
+  justify-content: flex-end;
+}
+.mw-edit footer button,
+.mw-dialog button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+  padding: 5px 11px;
+}
+.mw-edit footer .mw-expand {
+  margin-inline-end: auto;
+  border: 0;
+}
+.mw-edit footer .mw-primary,
+.mw-dialog .mw-primary {
+  color: Canvas;
+  background: CanvasText;
+}
+.mw-dialog button:disabled,
+.mw-edit button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mw-edit small,
+.mw-dialog p,
+.mw-dialog header span {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.mw-edit [role='alert'],
+.mw-dialog [role='alert'] {
+  color: #cb414b;
+  opacity: 1;
+}
+.mw-dialog {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 16px;
+  padding: 18px;
+  width: min(800px, 90vw);
+  max-height: 86dvh;
+  overflow: auto;
+  box-sizing: border-box;
+  box-shadow: 0 14px 64px #0004;
+}
+.mw-dialog::backdrop,
+.mw-large::backdrop {
+  background: #151a2480;
+}
+.mw-dialog header {
+  justify-content: space-between;
+}
+.mw-dialog footer {
+  margin-top: 12px;
+}
+.mw-dialog .mw-edit {
+  width: 100%;
+}
+.mw-dialog textarea {
+  min-height: 40vh;
+}
+.mw-settings {
+  max-width: 420px;
+}
+.mw-settings label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 14px 0;
+}
+.mw-image-scroll {
+  max-height: 51dvh;
+  overflow: auto;
+  text-align: center;
+}
+.mw-image {
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.mw-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 50dvh;
+}
+.mw-region {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #ef3144;
+  pointer-events: none;
+}
+.mw-region b {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  background: #b5142b;
+  color: white;
+  padding: 2px 4px;
+  font: 700 12px/1.2 sans-serif;
+}
+.mw-notes {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}
+.mw-notes input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 6px;
+  padding: 5px;
+}
+.mw-notes b {
+  color: #c52b3d;
+}
+.mw-large[data-composer-card] {
+  position: fixed !important;
+  inset: 8dvh 6vw auto !important;
+  margin: auto !important;
+  width: min(88vw, 1000px) !important;
+  height: 76dvh !important;
+  max-width: 88vw !important;
+  max-height: none !important;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background-color: var(--dsw-specific-input-major, Canvas);
+}
+.mw-large [data-input-scroll] {
+  flex: 1;
+  max-height: none !important;
+}
+.mw-large [data-composer-input] {
+  min-height: 45vh;
+}
+[data-mw-hidden] {
+  display: none !important;
+}
+.mw-notice {
+  font-size: 12px;
+  position: absolute;
+  bottom: 100%;
+  background: Canvas;
+  color: CanvasText;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.mw-files fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 16px;
+  border: 0;
+  padding: 0;
+}
+.mw-files legend {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.mw-files ul {
+  list-style: none;
+  padding: 0;
+  max-height: 56vh;
+  overflow: auto;
+}
+.mw-files li {
+  display: grid;
+  gap: 7px;
+  padding: 12px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2, GrayText);
+}
+.mw-files li strong {
+  overflow-wrap: anywhere;
+}
+.mw-files li small {
+  color: var(--dsw-alias-label-secondary, inherit);
+}
+.mw-files select {
+  justify-self: start;
+  max-width: 100%;
+}
+.mw-files summary {
+  cursor: pointer;
+}
+.mw-files pre,
+.mw-files textarea {
+  font:
+    13px/1.45 ui-monospace,
+    monospace;
+  max-height: 190px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mw-files textarea {
+  width: 100%;
+  min-height: 110px;
+  box-sizing: border-box;
+}

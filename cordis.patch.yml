@@ -1,0 +1,3 @@
+- insert:
+    - id: message-workbench
+      name: dsh-message-workbench

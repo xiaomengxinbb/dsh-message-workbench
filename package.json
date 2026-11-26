@@ -1,0 +1,59 @@
+{
+  "name": "dsh-message-workbench",
+  "version": "0.2.0",
+  "description": "在同一聊天中编辑重发并按需回退文件，支持长消息、输入召回和截图批注",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiaomengxinbb/dsh-message-workbench.git"
+  },
+  "homepage": "https://github.com/xiaomengxinbb/dsh-message-workbench#readme",
+  "bugs": {
+    "url": "https://github.com/xiaomengxinbb/dsh-message-workbench/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "message-editing"
+  ],
+  "type": "module",
+  "main": "src/host.js",
+  "exports": {
+    ".": "./src/host.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "dsh": "0.2.2-rc.5",
+    "node": ">=24"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
+    }
+  },
+  "files": [
+    "src",
+    "scripts/build.mjs",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "test"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.js",
+    "test:desktop": "node test/desktop-smoke.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "playwright-core": "^1.56.1"
+  }
+}
